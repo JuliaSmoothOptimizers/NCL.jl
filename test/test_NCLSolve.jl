@@ -85,6 +85,32 @@ end
   @test isapprox(stats.solution, [1.0, 2.0] / sqrt(5); atol = 1.0e-5)
 end
 
+# A subsolver that fails immediately and returns its initial point with zero dual residual.
+mutable struct FailingSubSolver <: NCL.AbstractNCLSubSolver
+  name::String
+  stats::NCL.SolverCore.GenericExecutionStats
+  mu_init::Float64
+end
+
+FailingSubSolver(ncl::NCLModel) =
+  FailingSubSolver("failing", NCL.SolverCore.GenericExecutionStats(ncl), 0.1)
+
+function (sub::FailingSubSolver)(ncl::NCLModel, outer_iter::Int, ω; x0 = get_x0(ncl), kwargs...)
+  stats = sub.stats
+  NCL.SolverCore.set_status!(stats, :exception)
+  NCL.SolverCore.set_solution!(stats, copy(x0))
+  NCL.SolverCore.set_dual_residual!(stats, 0.0)
+  NCL.SolverCore.set_iter!(stats, 0)
+  return stats
+end
+
+@testset "Subsolver failure is not reported as convergence" begin
+  ncl_model = NCLModel(hs16())
+  stats =
+    NCLSolve(ncl_model; subsolver = FailingSubSolver(ncl_model), max_iter_NCL = 2, verbose = false)
+  @test stats.status != :first_order
+end
+
 @testset "primal_feas is the constraint violation at the solution" begin
   f(x) = (x[1] - 2)^2 + (x[2] - 1)^2
   c(x) = [x[1]^2 - x[2], x[1]^2 - x[2]]
