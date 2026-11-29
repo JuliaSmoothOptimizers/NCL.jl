@@ -42,6 +42,17 @@ elapsed_time(sub::AbstractNCLSubSolver) = sub.stats.elapsed_time
 
 failed(stats::AbstractExecutionStats) = stats.status ∉ (:first_order, :acceptable)
 
+# Dual residual ‖∇f + Jᵀy − zL + zU‖ of the original problem at the subproblem solution,
+# with the subproblem multipliers. Unlike sub_stats.dual_feas, it is not scaled by the subsolver.
+function dual_residual(ncl::NCLModel, sub_stats::AbstractExecutionStats)
+  xr = sub_stats.solution
+  d = grad(ncl, xr) + jtprod(ncl, xr, sub_stats.multipliers)
+  if has_bounds(ncl)
+    d .-= sub_stats.multipliers_L .- sub_stats.multipliers_U
+  end
+  return norm(view(d, 1:get_nx(ncl)), Inf)
+end
+
 """
     NCLSolve(ncl::NCLModel; kwargs...)
     NCLSolve(nlp::AbstractNLPModel; kwargs...)
@@ -54,7 +65,7 @@ It could also be passed directly to one of the NCL subproblem solvers that are c
 
 The solver stops under the following circumstances:
 
-1. The subproblem solver succeeds, the norm of the residual variables falls below `feas_tol` and the dual feasibility residual, as reported by the subproblem solver, falls below `opt_tol`;
+1. The subproblem solver succeeds, the norm of the residual variables falls below `feas_tol` and the dual feasibility residual of the original problem, with the subproblem multipliers, falls below `opt_tol`;
 2. the maximum number of outer iterations `max_iter_NCL` is attained;
 3. the problem is found to be (locally) infeasible.
 
@@ -118,6 +129,7 @@ function NCLSolve(
   sub_stats = stats(subsolver)
   SolverCore.reset!(sub_stats)
   set_multipliers!(sub_stats, y, z, z)
+  dual_feas = sub_stats.dual_feas
 
   if verbose
     @info @sprintf(
@@ -157,7 +169,7 @@ function NCLSolve(
     x = xr[1:nx]
     r = xr[(nx + 1):(nx + nr)]
     rNorm = norm(r, Inf)
-    dual_feas = sub_stats.dual_feas
+    dual_feas = dual_residual(ncl, sub_stats)
     inner = sub_stats.iter
     Δt = elapsed_time(subsolver)
     t += Δt
@@ -234,7 +246,6 @@ function NCLSolve(
   else
     status = sub_stats.status
   end
-  dual_feas = sub_stats.dual_feas
   # Constraint violation of the original problem at x.
   cx = cons(nlp, x)
   primal_feas = norm(max.(get_lcon(nlp) .- cx, cx .- get_ucon(nlp), 0), Inf)

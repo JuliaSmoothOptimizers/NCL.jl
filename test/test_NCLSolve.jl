@@ -123,6 +123,20 @@ end
   end
 end
 
+@testset "dual_feas is the dual residual of the original problem" begin
+  f(x) = (x[1] - 2)^2 + (x[2] - 1)^2
+  c(x) = [x[1]^2 + x[2]^2]
+  model = ADNLPModel(f, [0.0, 0.0], [-10.0, -10.0], [0.5, 10.0], c, [-Inf], [1.0])
+  ncl = NCLModel(model)
+  subsolver = IpoptNCLSubSolver(ncl)
+  stats = NCLSolve(ncl; subsolver, verbose = false)
+  sub = NCL.stats(subsolver)
+  x, nx = stats.solution, get_nvar(model)
+  z = sub.multipliers_L[1:nx] - sub.multipliers_U[1:nx]
+  @test stats.dual_feas ≈ maximum(abs, grad(model, x) + jtprod(model, x, sub.multipliers) - z)
+  @test stats.dual_feas ≤ 1.0e-6
+end
+
 @testset "Declare infeasibility at max penalty" begin
   # x is fixed at 0, while x + r == 100 forces a persistent residual r = 100.
   f(x) = zero(eltype(x))
