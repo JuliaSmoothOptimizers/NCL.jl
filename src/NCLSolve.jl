@@ -191,8 +191,8 @@ function NCLSolve(
 
     else
       ρ = get_penalty_parameter(ncl)
-      set_penalty_parameter!(ncl, min(ρ * τ_ρ, ρ_max))
-      if get_penalty_parameter(ncl) == ρ_max
+      # Only declare infeasibility once a subproblem has been solved with ρ = ρ_max.
+      if ρ ≥ ρ_max
         infeasible = !isfinite(rNorm) || rNorm > feas_tol
         if infeasible && isfinite(rNorm)
           @warn "\nin NCLSolve($(get_name(nlp))): maximum penalty ρ = " *
@@ -217,6 +217,8 @@ function NCLSolve(
                 string(rNorm) *
                 ", not declaring infeasibility."
         end
+      else
+        set_penalty_parameter!(ncl, min(ρ * τ_ρ, ρ_max))
       end
     end
 
