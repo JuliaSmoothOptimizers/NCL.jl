@@ -140,6 +140,8 @@ end
   @test stats.status == :infeasible
   @test get(stats.solver_specific, :internal_msg, nothing) == :Solve_Failed
   @test maximum(abs, get(stats.solver_specific, :residuals, [0.0])) > 1.0e-6
+  # One subproblem for each ρ = 1e2, 1e3, …, 1e12, the last at ρ_max.
+  @test stats.solver_specific[:outer_iter] == 11
 end
 
 using MadNLP
