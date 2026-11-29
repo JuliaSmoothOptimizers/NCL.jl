@@ -102,15 +102,12 @@ function NCLSolve(
   ρ_max = 1.0e+12
 
   η = 1.0e+1  # initial primal feastibility tolerance
-  ω0 = ω = 1.0e+1  # initial dual feasibility tolerance
-
-  probname = replace(get_name(ncl), "/" => "_")
+  ω = 1.0e+1  # initial dual feasibility tolerance
 
   xr = copy(get_x0(ncl))
   x = xr[1:nx]
   r = xr[(nx + 1):(nx + nr)]
   rNorm = norm(r, Inf)
-  best_rNorm = rNorm
   y = get_y0(ncl)
   # The residual variables are free, so ncl has bounds only if nlp does.
   # Without bounds, the subsolver stats has empty bound multipliers.
