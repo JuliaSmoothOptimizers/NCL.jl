@@ -75,9 +75,10 @@ function (sub::KnitroNCLSubSolver)(
   bar_slackboundpush = sub.mu_init
 
   # warm-starting multipliers doesn't seem to help KNITRO
+  # KNITRO's bound multipliers z satisfy ∇f + Jᵀy + z = 0.
   y0 = sub.stats.multipliers
   if has_bounds(ncl_model)  # otherwise, sub.stats stores empty bound multipliers
-    sub.z .= sub.stats.multipliers_L .- sub.stats.multipliers_U
+    sub.z .= sub.stats.multipliers_U .- sub.stats.multipliers_L
   end
 
   setparams!(
@@ -95,7 +96,16 @@ function (sub::KnitroNCLSubSolver)(
     kwargs...,
   )
 
-  return NLPModelsKnitro.solve!(sub.solver, ncl_model, sub.stats)
+  NLPModelsKnitro.solve!(sub.solver, ncl_model, sub.stats)
+
+  # NLPModelsKnitro returns zL = max(z, 0) and zU = max(-z, 0), whereas NCLSolve uses
+  # ∇f + Jᵀy - zL + zU = 0 as with IPOPT and MadNLP. Swap them.
+  if has_bounds(ncl_model)
+    zL = copy(sub.stats.multipliers_L)
+    sub.stats.multipliers_L .= sub.stats.multipliers_U
+    sub.stats.multipliers_U .= zL
+  end
+  return sub.stats
 end
 
 end
