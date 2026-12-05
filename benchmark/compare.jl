@@ -1,6 +1,9 @@
 # Compare two benchmark runs produced by run_benchmarks.jl, e.g. main against a branch.
 #
-#   julia --project=benchmark benchmark/compare.jl BASE.csv NEW.csv [--rtol 1e-4]
+#   julia --project=benchmark benchmark/compare.jl BASE.csv NEW.csv [--rtol 1e-4] [--feas-tol 1e-6]
+#
+# A row with status first_order whose constraint violation primal_feas exceeds feas-tol
+# is counted as a false_solve (#120).
 #
 # For each solver present in both runs, report:
 #   - how many problems each run solves (status first_order);
@@ -11,6 +14,8 @@
 
 using CSV, DataFrames, Printf, Statistics
 
+include("status.jl")
+
 const SOLVED = "first_order"
 
 # Shifted geometric mean, the usual summary for iteration counts and times.
@@ -19,18 +24,22 @@ sgm(x; shift = 1) = exp(mean(log.(x .+ shift))) - shift
 function parse_args(args)
   files = String[]
   rtol = 1.0e-4
+  feas_tol = FEAS_TOL
   i = 1
   while i ≤ length(args)
     if args[i] == "--rtol"
       rtol = parse(Float64, args[i + 1])
+      i += 1
+    elseif args[i] == "--feas-tol"
+      feas_tol = parse(Float64, args[i + 1])
       i += 1
     else
       push!(files, args[i])
     end
     i += 1
   end
-  length(files) == 2 || error("usage: compare.jl BASE.csv NEW.csv [--rtol 1e-4]")
-  return files..., rtol
+  length(files) == 2 || error("usage: compare.jl BASE.csv NEW.csv [--rtol 1e-4] [--feas-tol 1e-6]")
+  return files..., rtol, feas_tol
 end
 
 function report(io, solver, base, new, rtol)
@@ -121,11 +130,22 @@ function describe_run(df)
 end
 
 function main(args)
-  basefile, newfile, rtol = parse_args(args)
-  base = CSV.read(basefile, DataFrame; stringtype = String)
-  new = CSV.read(newfile, DataFrame; stringtype = String)
+  basefile, newfile, rtol, feas_tol = parse_args(args)
+  # A short commit hash such as 9458e20 would otherwise be read as a number.
+  read_run(f) = CSV.read(f, DataFrame; stringtype = String, types = Dict(:rev => String))
+  base = read_run(basefile)
+  new = read_run(newfile)
   println("BASE: $basefile ($(describe_run(base)))")
   println("NEW:  $newfile ($(describe_run(new)))")
+  for (label, df) in (("BASE", base), ("NEW", new))
+    if !hasproperty(df, :primal_feas)
+      println("$label has no primal_feas column: first_order is not checked for feasibility")
+    else
+      nfalse = mark_false_solves!(df; feas_tol)
+      nfalse > 0 &&
+        println("$label: $nfalse first_order with violation > $feas_tol counted as false_solve")
+    end
+  end
   for solver in sort(intersect(unique(base.solver), unique(new.solver)))
     report(stdout, solver, base[base.solver .== solver, :], new[new.solver .== solver, :], rtol)
   end

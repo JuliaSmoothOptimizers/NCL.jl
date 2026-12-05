@@ -4,9 +4,11 @@
 #
 # For each solver, write to OUTDIR (default benchmark/results/figures) the performance profiles
 # <set>_<solver>_profiles.png of the measures that differ between the runs on problems both solve.
-# Problems a run does not solve count as failures in its profile.
+# Problems a run does not solve count as failures in its profile, including false solves (see status.jl).
 
 using CSV, DataFrames, OrderedCollections, Plots, SolverBenchmark
+
+include("status.jl")
 
 const MEASURES = [:time => "Wall time", :inner_iter => "Inner iterations", :outer_iter => "Outer iterations"]
 
@@ -24,6 +26,7 @@ end
 
 function main(basefile, newfile, out = joinpath(@__DIR__, "results", "figures"))
   runs = [CSV.read(f, DataFrame; stringtype = String) for f in (basefile, newfile)]
+  foreach(mark_false_solves!, runs)
   labels = [Symbol(replace(basename(f), r"_[^_]*\.csv$" => "")) for f in (basefile, newfile)]
   set = runs[1].set[1]
   mkpath(out)
