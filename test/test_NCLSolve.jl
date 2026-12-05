@@ -75,6 +75,16 @@ end
   @test isapprox(stats.objective, -(sqrt(5) - 1)^2, atol = 1.0e-4)
 end
 
+@testset "Convergence requires feasibility of the original problem" begin
+  # x0 violates x₁² + x₂² = 1 by 2.5e-3, below IPOPT's constr_viol_tol of 0.1, and the
+  # objective is constant, so with the default ω = 10 IPOPT returns x0 with r = 0.
+  model = ADNLPModel(x -> 0.0, [1.0, 0.05], x -> [x[1]^2 + x[2]^2], [1.0], [1.0])
+  stats = NCLSolve(model; verbose = false)
+  @test stats.status == :first_order
+  @test stats.primal_feas ≤ 1.0e-6
+  @test abs(sum(abs2, stats.solution) - 1) ≤ 1.0e-6
+end
+
 @testset "Solve problem without variable bounds with IPOPT" begin
   # Neither x nor the residuals are bounded: projection of (1, 2) onto the unit disk.
   model =
