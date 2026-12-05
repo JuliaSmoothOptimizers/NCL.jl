@@ -9,7 +9,9 @@
 #   --max-var N             CUTEst only: maximum number of variables (default: 100)
 #   --max-con N             CUTEst only: maximum number of constraints (default: 100)
 #   --max-time T            time limit in seconds per problem (default: 300)
-#   --tag NAME              label for this run (default: current git branch)
+#   --ncl-kwargs K=V,...    extra keyword arguments for NCLSolve, e.g. η_init=1e-2,ω_init=1e-2
+#   --tag NAME              label for this run (default: current git branch;
+#                           required with --ncl-kwargs)
 #   --out-dir DIR           where to write results (default: benchmark/results)
 #   --verbose               show NCL warnings
 #
@@ -32,6 +34,7 @@ function parse_args(args)
     "max-var" => "100",
     "max-con" => "100",
     "max-time" => "300",
+    "ncl-kwargs" => "",
     "tag" => "",
     "out-dir" => joinpath(@__DIR__, "results"),
   )
@@ -54,13 +57,29 @@ end
 
 split_list(s) = isempty(s) ? String[] : String.(split(s, ','))
 
-git(args...) = try
-  readchomp(Cmd(`git $args`; dir = @__DIR__))
-catch
-  "unknown"
+# Parse "k1=v1,k2=v2" into a NamedTuple of NCLSolve keyword arguments.
+# Values are read as Int, Float64 or Bool.
+function parse_kwargs(s)
+  pairs = Pair{Symbol, Any}[]
+  for item in split_list(s)
+    kv = split(item, '=')
+    length(kv) == 2 || error("--ncl-kwargs: expected key=value, got $item")
+    key, val = strip.(kv)
+    v = something(tryparse(Int, val), tryparse(Float64, val), tryparse(Bool, val), Some(nothing))
+    v === nothing && error("--ncl-kwargs: cannot parse value $val of $key")
+    push!(pairs, Symbol(key) => v)
+  end
+  return NamedTuple(pairs)
 end
 
-function run_one(solve, name, constructor; max_time)
+git(args...) =
+  try
+    readchomp(Cmd(`git $args`; dir = @__DIR__))
+  catch
+    "unknown"
+  end
+
+function run_one(solve, name, constructor; max_time, ncl_kwargs = (;))
   nlp = constructor()
   row = (
     problem = name,
@@ -79,7 +98,7 @@ function run_one(solve, name, constructor; max_time)
     neval_hess = 0,
   )
   try
-    stats = solve(nlp; max_time)
+    stats = solve(nlp; max_time, ncl_kwargs...)
     r = stats.solver_specific[:residuals]
     row = merge(
       row,
@@ -114,6 +133,7 @@ function main(args)
     haskey(SOLVERS, s) || error("unknown solver $s; choose among $(join(keys(SOLVERS), ", "))")
   end
   max_time = parse(Float64, opts["max-time"])
+  ncl_kwargs = parse_kwargs(opts["ncl-kwargs"])
   problems = problem_set(
     set;
     problems = split_list(opts["problems"]),
@@ -124,22 +144,27 @@ function main(args)
 
   rev = git("rev-parse", "--short", "HEAD")
   dirty = isempty(git("status", "--porcelain", "--", "../src", "../ext")) ? "" : "-dirty"
+  # Keyword names such as η_init are not valid in file names, so runs with keywords must be named.
+  isempty(ncl_kwargs) || !isempty(opts["tag"]) || error("--ncl-kwargs requires --tag")
   tag = isempty(opts["tag"]) ? git("rev-parse", "--abbrev-ref", "HEAD") : opts["tag"]
   tag = replace(tag, r"[^A-Za-z0-9_.-]" => "_")
   mkpath(opts["out-dir"])
   outfile = joinpath(opts["out-dir"], "$(tag)_$(set).csv")
   isfile(outfile) && rm(outfile)
 
-  @info "benchmarking $(length(problems)) $set problems with $(join(solvers, ", ")) at $rev$dirty → $outfile"
+  kwargs_str = join(["$k=$v" for (k, v) in pairs(ncl_kwargs)], ",")
+  @info "benchmarking $(length(problems)) $set problems with $(join(solvers, ", ")) at $rev$dirty" *
+        (isempty(ncl_kwargs) ? "" : " with $kwargs_str") *
+        " → $outfile"
   logger = verbose ? current_logger() : ConsoleLogger(stderr, Logging.Error)
   with_logger(logger) do
     for s in solvers
       solve = SOLVERS[s]
       # Compile before timing anything.
-      run_one(solve, first(problems)...; max_time)
+      run_one(solve, first(problems)...; max_time, ncl_kwargs)
       for (k, (name, constructor)) in enumerate(problems)
-        row = run_one(solve, name, constructor; max_time)
-        row = merge((rev = rev * dirty, set = set, solver = s), row)
+        row = run_one(solve, name, constructor; max_time, ncl_kwargs)
+        row = merge((rev = rev * dirty, set = set, solver = s, ncl_kwargs = kwargs_str), row)
         CSV.write(outfile, [row]; append = isfile(outfile))
         @printf(
           stderr,

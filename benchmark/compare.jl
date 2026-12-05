@@ -110,12 +110,22 @@ end
 
 df_col(df, col, suffix) = Float64.(df[!, Symbol(string(col) * suffix)])
 
+# Commit and NCLSolve keywords of a run; files written before --ncl-kwargs have no such column.
+function describe_run(df)
+  desc = "rev $(join(unique(df.rev), ", "))"
+  if hasproperty(df, :ncl_kwargs)
+    kw = filter(!isempty, string.(coalesce.(unique(df.ncl_kwargs), "")))
+    isempty(kw) || (desc *= ", $(join(kw, "; "))")
+  end
+  return desc
+end
+
 function main(args)
   basefile, newfile, rtol = parse_args(args)
   base = CSV.read(basefile, DataFrame; stringtype = String)
   new = CSV.read(newfile, DataFrame; stringtype = String)
-  println("BASE: $basefile (rev $(join(unique(base.rev), ", ")))")
-  println("NEW:  $newfile (rev $(join(unique(new.rev), ", ")))")
+  println("BASE: $basefile ($(describe_run(base)))")
+  println("NEW:  $newfile ($(describe_run(new)))")
   for solver in sort(intersect(unique(base.solver), unique(new.solver)))
     report(stdout, solver, base[base.solver .== solver, :], new[new.solver .== solver, :], rtol)
   end

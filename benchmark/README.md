@@ -40,6 +40,16 @@ julia --project=benchmark benchmark/run_benchmarks.jl --set cutest
 julia --project=benchmark benchmark/compare.jl benchmark/results/main_cutest.csv benchmark/results/my-branch_cutest.csv
 ```
 
+To compare NCL parameters on the same commit, pass keyword arguments of `NCLSolve` with `--ncl-kwargs`:
+
+```
+julia --project=benchmark benchmark/run_benchmarks.jl --set tax --tag default
+julia --project=benchmark benchmark/run_benchmarks.jl --set tax --tag paper --ncl-kwargs η_init=1e-2,ω_init=1e-2
+julia --project=benchmark benchmark/compare.jl benchmark/results/default_tax.csv benchmark/results/paper_tax.csv
+```
+
+Values are read as integers, floats or booleans, `--tag` is required, and each row records the keywords in the `ncl_kwargs` column.
+
 For each solver, `compare.jl` reports the number of problems solved, problems whose status changed, problems where both runs succeed but reach different objectives, and the shifted geometric mean of inner iterations, outer iterations and time over problems both runs solve.
 
 ## Figures
