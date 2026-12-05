@@ -74,6 +74,14 @@ The solver stops under the following circumstances:
 - `opt_tol::Float64 = 1.0e-6`: dual feasibility stopping tolerance;
 - `feas_tol::Float64 = 1.0e-6`: primal feasibility stopping tolerance;
 - `max_iter_NCL::Int = 20`: maximum number of outer iterations;
+- `η_init = $(NCL_η_init)`: initial primal feasibility tolerance, see [`NCLParameterSet`](@ref);
+- `ω_init = $(NCL_ω_init)`: initial dual feasibility tolerance, see [`NCLParameterSet`](@ref);
+- `ρ_init = $(NCL_ρ_init)`: initial penalty parameter, see [`NCLParameterSet`](@ref);
+- `ρ_max = $(NCL_ρ_max)`: maximum penalty parameter, see [`NCLParameterSet`](@ref);
+- `τ_η = $(NCL_τ_η)`: decrease factor of η on successful iterations, see [`NCLParameterSet`](@ref);
+- `τ_ω = $(NCL_τ_ω)`: decrease factor of ω on successful iterations, see [`NCLParameterSet`](@ref);
+- `τ_ρ = $(NCL_τ_ρ)`: increase factor of ρ on unsuccessful iterations, see [`NCLParameterSet`](@ref);
+- `params::NCLParameterSet = NCLParameterSet(ncl; η_init, ω_init, ρ_init, ρ_max, τ_η, τ_ω, τ_ρ)`: all of the above at once; when given, the seven keywords above are ignored;
 - `subsolver::AbstractNCLSubSolver = IpoptNCLSubSolver(ncl)`: subproblem solver;
 - `verbose::Bool = true`: whether to display progress information at each iteration.
 
@@ -91,6 +99,14 @@ function NCLSolve(
   opt_tol::Float64 = 1.0e-6,
   feas_tol::Float64 = 1.0e-6,
   max_iter_NCL::Int = 20,
+  η_init::Real = get(NCL_η_init, ncl),
+  ω_init::Real = get(NCL_ω_init, ncl),
+  ρ_init::Real = get(NCL_ρ_init, ncl),
+  ρ_max::Real = get(NCL_ρ_max, ncl),
+  τ_η::Real = get(NCL_τ_η, ncl),
+  τ_ω::Real = get(NCL_τ_ω, ncl),
+  τ_ρ::Real = get(NCL_τ_ρ, ncl),
+  params::NCLParameterSet = NCLParameterSet(ncl; η_init, ω_init, ρ_init, ρ_max, τ_η, τ_ω, τ_ρ),
   subsolver::AbstractNCLSubSolver = IpoptNCLSubSolver(ncl),
   verbose::Bool = true,
   kwargs...,  # will be passed directly to inner solver
@@ -105,15 +121,15 @@ function NCLSolve(
   nx = get_nx(ncl)
   nr = get_nr(ncl)
 
-  τ_ρ = 10  # factor by which we increase ρ on unsuccessful iterations
-  τ_η = 10  # factor by which we decrease η on successful iterations
-  τ_ω = 10  # factor by which we decrease ω on successful iterations
+  τ_ρ = value(params.τ_ρ)  # factor by which we increase ρ on unsuccessful iterations
+  τ_η = value(params.τ_η)  # factor by which we decrease η on successful iterations
+  τ_ω = value(params.τ_ω)  # factor by which we decrease ω on successful iterations
 
-  set_penalty_parameter!(ncl, 1.0e+2)
-  ρ_max = 1.0e+12
+  set_penalty_parameter!(ncl, value(params.ρ_init))
+  ρ_max = value(params.ρ_max)
 
-  η = 1.0e+1  # initial primal feastibility tolerance
-  ω = 1.0e+1  # initial dual feasibility tolerance
+  η = value(params.η_init)  # initial primal feasibility tolerance
+  ω = value(params.ω_init)  # initial dual feasibility tolerance
 
   xr = copy(get_x0(ncl))
   x = xr[1:nx]

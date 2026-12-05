@@ -75,6 +75,45 @@ end
   @test isapprox(stats.objective, -(sqrt(5) - 1)^2, atol = 1.0e-4)
 end
 
+@testset "NCLParameterSet" begin
+  model = hs16()
+  ncl = NCLModel(model)
+  params = NCLParameterSet(ncl)
+  @test NCL.value(params.η_init) == 10
+  @test NCL.value(params.ω_init) == 10
+  @test NCL.value(params.ρ_init) == 100
+  @test NCL.value(params.ρ_max) == 1.0e+12
+  @test NCL.value(params.τ_η) == NCL.value(params.τ_ω) == NCL.value(params.τ_ρ) == 10
+
+  params = NCLParameterSet(ncl; η_init = 1.0e-2, ω_init = 1.0e-2)
+  @test NCL.value(params.η_init) == 1.0e-2
+  @test NCL.value(params.ω_init) == 1.0e-2
+
+  @test_throws AssertionError NCLParameterSet(ncl; η_init = 0)
+  @test_throws AssertionError NCLParameterSet(ncl; ω_init = -1)
+  @test_throws AssertionError NCLParameterSet(ncl; ρ_init = 1.0e+3, ρ_max = 1.0e+2)
+  @test_throws AssertionError NCLParameterSet(ncl; τ_η = 1)
+  @test_throws AssertionError NCLParameterSet(ncl; τ_ω = 0.5)
+  @test_throws AssertionError NCLParameterSet(ncl; τ_ρ = 1)
+end
+
+@testset "NCLSolve uses the initial parameters it is given" begin
+  model = hs16()
+  # Settings of Algorithm NCL in Ma, Judd, Orban and Saunders (2018).
+  stats = NCLSolve(model; η_init = 1.0e-2, ω_init = 1.0e-2, verbose = false)
+  @test stats.status == :first_order
+
+  ncl = NCLModel(model)
+  params = NCLParameterSet(ncl; η_init = 1.0e-2, ω_init = 1.0e-2, ρ_init = 1.0e+3)
+  stats = NCLSolve(ncl; params, max_iter_NCL = 1, verbose = false)
+  @test get_penalty_parameter(ncl) ≥ 1.0e+3
+
+  # ρ never exceeds ρ_max, even when it starts there.
+  ncl = NCLModel(model)
+  NCLSolve(ncl; ρ_init = 1.0e+4, ρ_max = 1.0e+4, max_iter_NCL = 3, verbose = false)
+  @test get_penalty_parameter(ncl) == 1.0e+4
+end
+
 @testset "Solve problem without variable bounds with IPOPT" begin
   # Neither x nor the residuals are bounded: projection of (1, 2) onto the unit disk.
   model =
