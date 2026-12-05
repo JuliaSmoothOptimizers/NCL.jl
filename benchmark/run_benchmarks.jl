@@ -134,6 +134,12 @@ function main(args)
   end
   max_time = parse(Float64, opts["max-time"])
   ncl_kwargs = parse_kwargs(opts["ncl-kwargs"])
+  # NCLSolve forwards unknown keywords to the subsolver, which may reject them (IPOPT) or ignore
+  # them (MadNLP), so check them against the NCLSolve of the checked-out commit.
+  known = Base.kwarg_decl(which(NCLSolve, Tuple{NCLModel}))
+  unknown = setdiff(keys(ncl_kwargs), known)
+  isempty(unknown) ||
+    error("--ncl-kwargs: not keywords of NCLSolve at this commit: $(join(unknown, ", "))")
   problems = problem_set(
     set;
     problems = split_list(opts["problems"]),

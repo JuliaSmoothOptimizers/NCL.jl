@@ -49,6 +49,7 @@ julia --project=benchmark benchmark/compare.jl benchmark/results/default_tax.csv
 ```
 
 Values are read as integers, floats or booleans, `--tag` is required, and each row records the keywords in the `ncl_kwargs` column.
+The keywords must be ones `NCLSolve` declares at the checked-out commit; subsolver options are not accepted here.
 
 For each solver, `compare.jl` reports the number of problems solved, problems whose status changed, problems where both runs succeed but reach different objectives, and the shifted geometric mean of inner iterations, outer iterations and time over problems both runs solve.
 
