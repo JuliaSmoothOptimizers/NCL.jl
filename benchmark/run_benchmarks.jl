@@ -79,6 +79,14 @@ git(args...) =
     "unknown"
   end
 
+# Largest violation of a constraint relative to max(1, |cᵢ(x)|), the measure NCL's convergence
+# test uses since #121. Computed here so that runs of NCL before #121 can be checked too.
+function scaled_violation(nlp, x)
+  cx = cons(nlp, x)
+  v = max.(get_lcon(nlp) .- cx, cx .- get_ucon(nlp), 0)
+  return isempty(v) ? 0.0 : maximum(v ./ max.(1, abs.(cx)))
+end
+
 function run_one(solve, name, constructor; max_time, ncl_kwargs = (;))
   nlp = constructor()
   row = (
@@ -90,6 +98,7 @@ function run_one(solve, name, constructor; max_time, ncl_kwargs = (;))
     objective = NaN,
     residual = NaN,
     primal_feas = NaN,
+    scaled_primal_feas = NaN,
     dual_feas = NaN,
     outer_iter = 0,
     inner_iter = 0,
@@ -101,6 +110,9 @@ function run_one(solve, name, constructor; max_time, ncl_kwargs = (;))
   try
     stats = solve(nlp; max_time, ncl_kwargs...)
     r = stats.solver_specific[:residuals]
+    # Read the counters before scaled_violation evaluates the constraints once more.
+    nevals =
+      (neval_obj = neval_obj(nlp), neval_cons = neval_cons(nlp), neval_hess = neval_hess(nlp))
     row = merge(
       row,
       (
@@ -109,13 +121,12 @@ function run_one(solve, name, constructor; max_time, ncl_kwargs = (;))
         objective = stats.objective,
         residual = isempty(r) ? 0.0 : maximum(abs, r),
         primal_feas = stats.primal_feas,
+        scaled_primal_feas = scaled_violation(nlp, stats.solution),
         dual_feas = stats.dual_feas,
         outer_iter = stats.solver_specific[:outer_iter],
         inner_iter = stats.iter,
         time = stats.elapsed_time,
-        neval_obj = neval_obj(nlp),
-        neval_cons = neval_cons(nlp),
-        neval_hess = neval_hess(nlp),
+        nevals...,
       ),
     )
   catch e

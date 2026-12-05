@@ -25,7 +25,7 @@ julia --project=benchmark benchmark/run_benchmarks.jl --set cutest --solvers ipo
 julia --project=benchmark benchmark/run_benchmarks.jl --set cutest --problems HS71,HS100
 ```
 
-Each run writes `benchmark/results/<tag>_<set>.csv` with one row per (solver, problem): final status, status of the last subproblem, objective, residual norm ‖r‖∞, constraint violation of the original problem, dual feasibility, outer and inner iterations, subproblem time and evaluation counts.
+Each run writes `benchmark/results/<tag>_<set>.csv` with one row per (solver, problem): final status, status of the last subproblem, objective, residual norm ‖r‖∞, constraint violation of the original problem (absolute, and per constraint relative to max(1, |cᵢ(x)|)), dual feasibility, outer and inner iterations, subproblem time and evaluation counts.
 The tag defaults to the current git branch, and each row records the commit (with `-dirty` if `src/` or `ext/` has uncommitted changes).
 `--max-time` (300 s by default) caps the total subproblem time, checked after each outer iteration, and each IPOPT or KNITRO subproblem, so a solve can overshoot it by at most one subproblem.
 See the header of `run_benchmarks.jl` for all options.
@@ -51,7 +51,7 @@ julia --project=benchmark benchmark/compare.jl benchmark/results/default_tax.csv
 Values are read as integers, floats or booleans, `--tag` is required, and each row records the keywords in the `ncl_kwargs` column.
 The keywords must be ones `NCLSolve` declares at the checked-out commit; subsolver options are not accepted here.
 
-`compare.jl` and `plots.jl` count a `first_order` row whose constraint violation exceeds 1e-6 (`--feas-tol` in `compare.jl`) as a `false_solve`: before #121, NCL could report convergence at an infeasible point.
+`compare.jl` and `plots.jl` count a `first_order` row whose relative constraint violation exceeds 1e-6 (`--feas-tol` in `compare.jl`) as a `false_solve`: before #121, NCL could report convergence at an infeasible point.
 
 For each solver, `compare.jl` reports the number of problems solved, problems whose status changed, problems where both runs succeed but reach different objectives, and the shifted geometric mean of inner iterations, outer iterations and time over problems both runs solve.
 

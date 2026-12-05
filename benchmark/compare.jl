@@ -2,7 +2,8 @@
 #
 #   julia --project=benchmark benchmark/compare.jl BASE.csv NEW.csv [--rtol 1e-4] [--feas-tol 1e-6]
 #
-# A row with status first_order whose constraint violation primal_feas exceeds feas-tol
+# A row with status first_order whose constraint violation exceeds feas-tol (per constraint
+# relative to max(1, |cᵢ(x)|), or absolute in files without scaled_primal_feas)
 # is counted as a false_solve (#120).
 #
 # For each solver present in both runs, report:
