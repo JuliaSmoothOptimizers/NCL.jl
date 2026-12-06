@@ -53,11 +53,11 @@ end
 end
 
 @testset "max_iter_NCL bounds the number of outer iterations" begin
-  # The constraint is imposed twice so that LICQ fails and NCL needs several outer iterations.
+  # The constraint is imposed twice so that LICQ fails and NCL needs several (3) outer iterations.
   f(x) = (x[1] - 2)^2 + (x[2] - 1)^2
   c(x) = [x[1]^2 - x[2], x[1]^2 - x[2]]
   model = ADNLPModel(f, [0.0, 0.0], [-10.0, -10.0], [10.0, 10.0], c, [-Inf, -Inf], [0.0, 0.0])
-  for max_iter_NCL in (1, 3)
+  for max_iter_NCL in (1, 2)
     stats = NCLSolve(model; max_iter_NCL = max_iter_NCL, verbose = false)
     @test stats.status == :max_iter
     @test stats.solver_specific[:outer_iter] == max_iter_NCL
@@ -73,6 +73,104 @@ end
   @test stats.status == :first_order
   @test isapprox(stats.solution, [1.0, 2.0] / sqrt(5), atol = 1.0e-4)
   @test isapprox(stats.objective, -(sqrt(5) - 1)^2, atol = 1.0e-4)
+end
+
+@testset "NCLParameterSet" begin
+  model = hs16()
+  ncl = NCLModel(model)
+  params = NCLParameterSet(ncl)
+  @test NCL.value(params.η_init) == 1.0e-2
+  @test NCL.value(params.ω_init) == 1.0e-2
+  @test NCL.value(params.ρ_init) == 100
+  @test NCL.value(params.ρ_max) == 1.0e+12
+  @test NCL.value(params.τ_η) == NCL.value(params.τ_ω) == NCL.value(params.τ_ρ) == 10
+
+  params = NCLParameterSet(ncl; η_init = 10, ω_init = 10)
+  @test NCL.value(params.η_init) == 10
+  @test NCL.value(params.ω_init) == 10
+
+  @test_throws AssertionError NCLParameterSet(ncl; η_init = 0)
+  @test_throws AssertionError NCLParameterSet(ncl; ω_init = -1)
+  @test_throws AssertionError NCLParameterSet(ncl; ρ_init = 1.0e+3, ρ_max = 1.0e+2)
+  @test_throws AssertionError NCLParameterSet(ncl; τ_η = 1)
+  @test_throws AssertionError NCLParameterSet(ncl; τ_ω = 0.5)
+  @test_throws AssertionError NCLParameterSet(ncl; τ_ρ = 1)
+end
+
+@testset "NCLSolve uses the initial parameters it is given" begin
+  model = hs16()
+  # The defaults of NCL.jl before #104.
+  stats = NCLSolve(model; η_init = 10, ω_init = 10, verbose = false)
+  @test stats.status == :first_order
+
+  ncl = NCLModel(model)
+  params = NCLParameterSet(ncl; η_init = 1.0e-2, ω_init = 1.0e-2, ρ_init = 1.0e+3)
+  stats = NCLSolve(ncl; params, max_iter_NCL = 1, verbose = false)
+  @test get_penalty_parameter(ncl) ≥ 1.0e+3
+
+  # ρ never exceeds ρ_max, even when it starts there.
+  ncl = NCLModel(model)
+  NCLSolve(ncl; ρ_init = 1.0e+4, ρ_max = 1.0e+4, max_iter_NCL = 3, verbose = false)
+  @test get_penalty_parameter(ncl) == 1.0e+4
+end
+
+@testset "Convergence requires feasibility of the original problem" begin
+  # x0 violates x₁² + x₂² = 1 by 2.5e-3, below IPOPT's constr_viol_tol of 0.1, and the
+  # objective is constant, so with the default ω = 10 IPOPT returns x0 with r = 0.
+  model = ADNLPModel(x -> 0.0, [1.0, 0.05], x -> [x[1]^2 + x[2]^2], [1.0], [1.0])
+  stats = NCLSolve(model; verbose = false)
+  @test stats.status == :first_order
+  @test stats.primal_feas ≤ 1.0e-6
+  @test abs(sum(abs2, stats.solution) - 1) ≤ 1.0e-6
+end
+
+@testset "Convergence requires complementarity" begin
+  # Projection of (1, 2) onto the unit disk. A subproblem solved to tolerance ω leaves
+  # x inside the disk with y · (1 - ‖x‖²) of order ω, although ‖r‖ and the dual residual are tiny.
+  model =
+    ADNLPModel(x -> (x[1] - 1)^2 + (x[2] - 2)^2, [0.0, 0.0], x -> [x[1]^2 + x[2]^2], [-Inf], [1.0])
+  stats = NCLSolve(model; verbose = false)
+  @test stats.status == :first_order
+  @test abs(stats.multipliers[1]) * (1 - sum(abs2, stats.solution)) ≤ 1.0e-6
+  @test isapprox(stats.solution, [1.0, 2.0] / sqrt(5); atol = 1.0e-6)
+end
+
+@testset "Feasibility is relative to the size of the constraints" begin
+  # HS84: IPOPT relaxes the bound 277200 of the third constraint by 1e-8 relative, and the
+  # solution violates it by 2.8e-3 in absolute terms.
+  a = [
+    -24345,
+    -8720288.849,
+    150512.5253,
+    -156.6950325,
+    476470.3222,
+    729482.8271,
+    -145421.402,
+    2931.1506,
+    -40.427932,
+    5106.192,
+    15711.36,
+    -155011.1084,
+    4360.53352,
+    12.9492344,
+    10236.884,
+    13176.786,
+    -326669.5104,
+    7390.68412,
+    -27.8986976,
+    16643.076,
+    30988.146,
+  ]
+  f(x) = -a[1] - a[2] * x[1] - x[1] * (a[3] * x[2] + a[4] * x[3] + a[5] * x[4] + a[6] * x[5])
+  g(x, k) = x[1] * (a[k] + a[k + 1] * x[2] + a[k + 2] * x[3] + a[k + 3] * x[4] + a[k + 4] * x[5])
+  c(x) = [g(x, 7), g(x, 12), g(x, 17)]
+  lvar = [0.0, 1.2, 20.0, 9.0, 6.5]
+  uvar = [1000.0, 2.4, 60.0, 9.3, 7.0]
+  model =
+    ADNLPModel(f, [2.52, 2.0, 37.5, 9.25, 6.8], lvar, uvar, c, zeros(3), [2.94e5, 2.94e5, 2.772e5])
+  stats = NCLSolve(model; verbose = false)
+  @test stats.status == :first_order
+  @test isapprox(stats.objective, -5280335.133; rtol = 1.0e-6)
 end
 
 @testset "Solve problem without variable bounds with IPOPT" begin

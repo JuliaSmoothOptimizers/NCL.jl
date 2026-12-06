@@ -5,12 +5,14 @@ using Printf
 
 using NLPModels
 using SolverCore
+using SolverParameters: AbstractParameterSet, DefaultParameter, Parameter, RealInterval, value
 
 export IpoptNCLSubSolver
 export KnitroNCLSubSolver
 export MadNLPNCLSubSolver
 
 include("NCLModel.jl")
+include("NCLParameters.jl")
 include("NCLSolve.jl")
 
 @doc (@doc AbstractNCLSubSolver) IpoptNCLSubSolver
