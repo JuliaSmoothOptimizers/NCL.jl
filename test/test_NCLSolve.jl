@@ -75,6 +75,65 @@ end
   @test isapprox(stats.objective, -(sqrt(5) - 1)^2, atol = 1.0e-4)
 end
 
+@testset "Convergence requires feasibility of the original problem" begin
+  # x0 violates x₁² + x₂² = 1 by 2.5e-3, below IPOPT's constr_viol_tol of 0.1, and the
+  # objective is constant, so with the default ω = 10 IPOPT returns x0 with r = 0.
+  model = ADNLPModel(x -> 0.0, [1.0, 0.05], x -> [x[1]^2 + x[2]^2], [1.0], [1.0])
+  stats = NCLSolve(model; verbose = false)
+  @test stats.status == :first_order
+  @test stats.primal_feas ≤ 1.0e-6
+  @test abs(sum(abs2, stats.solution) - 1) ≤ 1.0e-6
+end
+
+@testset "Convergence requires complementarity" begin
+  # Projection of (1, 2) onto the unit disk. A subproblem solved to tolerance ω leaves
+  # x inside the disk with y · (1 - ‖x‖²) of order ω, although ‖r‖ and the dual residual are tiny.
+  model =
+    ADNLPModel(x -> (x[1] - 1)^2 + (x[2] - 2)^2, [0.0, 0.0], x -> [x[1]^2 + x[2]^2], [-Inf], [1.0])
+  stats = NCLSolve(model; verbose = false)
+  @test stats.status == :first_order
+  @test abs(stats.multipliers[1]) * (1 - sum(abs2, stats.solution)) ≤ 1.0e-6
+  @test isapprox(stats.solution, [1.0, 2.0] / sqrt(5); atol = 1.0e-6)
+end
+
+@testset "Feasibility is relative to the size of the constraints" begin
+  # HS84: IPOPT relaxes the bound 277200 of the third constraint by 1e-8 relative, and the
+  # solution violates it by 2.8e-3 in absolute terms.
+  a = [
+    -24345,
+    -8720288.849,
+    150512.5253,
+    -156.6950325,
+    476470.3222,
+    729482.8271,
+    -145421.402,
+    2931.1506,
+    -40.427932,
+    5106.192,
+    15711.36,
+    -155011.1084,
+    4360.53352,
+    12.9492344,
+    10236.884,
+    13176.786,
+    -326669.5104,
+    7390.68412,
+    -27.8986976,
+    16643.076,
+    30988.146,
+  ]
+  f(x) = -a[1] - a[2] * x[1] - x[1] * (a[3] * x[2] + a[4] * x[3] + a[5] * x[4] + a[6] * x[5])
+  g(x, k) = x[1] * (a[k] + a[k + 1] * x[2] + a[k + 2] * x[3] + a[k + 3] * x[4] + a[k + 4] * x[5])
+  c(x) = [g(x, 7), g(x, 12), g(x, 17)]
+  lvar = [0.0, 1.2, 20.0, 9.0, 6.5]
+  uvar = [1000.0, 2.4, 60.0, 9.3, 7.0]
+  model =
+    ADNLPModel(f, [2.52, 2.0, 37.5, 9.25, 6.8], lvar, uvar, c, zeros(3), [2.94e5, 2.94e5, 2.772e5])
+  stats = NCLSolve(model; verbose = false)
+  @test stats.status == :first_order
+  @test isapprox(stats.objective, -5280335.133; rtol = 1.0e-6)
+end
+
 @testset "Solve problem without variable bounds with IPOPT" begin
   # Neither x nor the residuals are bounded: projection of (1, 2) onto the unit disk.
   model =
