@@ -61,4 +61,4 @@ For each solver, `compare.jl` reports the number of problems solved, problems wh
 julia --project=benchmark benchmark/plots.jl benchmark/results/main_cutest.csv benchmark/results/my-branch_cutest.csv
 ```
 
-For each solver, `plots.jl` writes performance profiles drawn with SolverBenchmark to `benchmark/results/figures` (or a directory given as third argument), for the measures (time, inner and outer iterations) that differ between the runs.
+For each solver, `plots.jl` writes performance profiles drawn with SolverBenchmark to `benchmark/results/figures/<set>_<solver>_<base>_vs_<new>.png` (or a directory given as third argument), for the measures (time, inner and outer iterations) that differ between the runs. The two runs need different tags.

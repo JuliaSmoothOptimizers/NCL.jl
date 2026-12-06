@@ -3,7 +3,9 @@
 #   julia --project=benchmark benchmark/plots.jl BASE.csv NEW.csv [OUTDIR]
 #
 # For each solver, write to OUTDIR (default benchmark/results/figures) the performance profiles
-# <set>_<solver>_profiles.png of the measures that differ between the runs on problems both solve.
+# <set>_<solver>_<base>_vs_<new>.png of the measures that differ between the runs on problems
+# both solve, where <base> and <new> are the tags of the two runs, so that comparisons do not
+# overwrite each other.
 # Problems a run does not solve count as failures in its profile, including false solves (see status.jl).
 
 using CSV, DataFrames, OrderedCollections, Plots, SolverBenchmark
@@ -28,6 +30,7 @@ function main(basefile, newfile, out = joinpath(@__DIR__, "results", "figures"))
   runs = [CSV.read(f, DataFrame; stringtype = String) for f in (basefile, newfile)]
   foreach(mark_false_solves!, runs)
   labels = [Symbol(replace(basename(f), r"_[^_]*\.csv$" => "")) for f in (basefile, newfile)]
+  allunique(labels) || error("both runs are tagged $(labels[1]); rename one file")
   set = runs[1].set[1]
   mkpath(out)
   for solver in intersect(unique.(getproperty.(runs, :solver))...)
@@ -38,7 +41,9 @@ function main(basefile, newfile, out = joinpath(@__DIR__, "results", "figures"))
     if p === nothing
       @warn "no measure differs between the runs" set solver
     else
-      savefig(p, joinpath(out, "$(set)_$(solver)_profiles.png"))
+      file = joinpath(out, "$(set)_$(solver)_$(labels[1])_vs_$(labels[2]).png")
+      savefig(p, file)
+      @info "wrote $file"
     end
   end
 end
