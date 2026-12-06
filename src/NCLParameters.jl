@@ -1,7 +1,7 @@
 export NCLParameterSet
 
-const NCL_η_init = DefaultParameter(nlp -> eltype(nlp.meta.x0)(10), "T(10)")
-const NCL_ω_init = DefaultParameter(nlp -> eltype(nlp.meta.x0)(10), "T(10)")
+const NCL_η_init = DefaultParameter(nlp -> eltype(nlp.meta.x0)(1.0e-2), "T(1.0e-2)")
+const NCL_ω_init = DefaultParameter(nlp -> eltype(nlp.meta.x0)(1.0e-2), "T(1.0e-2)")
 const NCL_ρ_init = DefaultParameter(nlp -> eltype(nlp.meta.x0)(100), "T(100)")
 const NCL_ρ_max = DefaultParameter(nlp -> eltype(nlp.meta.x0)(1.0e+12), "T(1.0e+12)")
 const NCL_τ_η = DefaultParameter(nlp -> eltype(nlp.meta.x0)(10), "T(10)")
@@ -24,8 +24,9 @@ Each parameter has a domain, so the set can be tuned with tools built on SolverP
 - `τ_ω = $(NCL_τ_ω)`: factor by which ω is decreased after a successful outer iteration (`τ_ω > 1`);
 - `τ_ρ = $(NCL_τ_ρ)`: factor by which ρ is increased after an unsuccessful outer iteration (`τ_ρ > 1`).
 
-The defaults differ from Algorithm NCL in Ma, Judd, Orban and Saunders (2018), which uses `η_init = 1e-2`.
-They were chosen to work on CUTEst problems as well as on the tax problems.
+`η_init` and `ω_init` follow Algorithm NCL in Ma, Judd, Orban and Saunders (2018).
+NCL.jl used to start both at 10; on CUTEst and the tax problems, 1e-2 needs about a third fewer
+outer iterations without solving fewer problems (see #104).
 """
 struct NCLParameterSet{T} <: AbstractParameterSet
   η_init::Parameter{T, RealInterval{T}}

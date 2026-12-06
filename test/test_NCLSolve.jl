@@ -53,11 +53,11 @@ end
 end
 
 @testset "max_iter_NCL bounds the number of outer iterations" begin
-  # The constraint is imposed twice so that LICQ fails and NCL needs several outer iterations.
+  # The constraint is imposed twice so that LICQ fails and NCL needs several (3) outer iterations.
   f(x) = (x[1] - 2)^2 + (x[2] - 1)^2
   c(x) = [x[1]^2 - x[2], x[1]^2 - x[2]]
   model = ADNLPModel(f, [0.0, 0.0], [-10.0, -10.0], [10.0, 10.0], c, [-Inf, -Inf], [0.0, 0.0])
-  for max_iter_NCL in (1, 3)
+  for max_iter_NCL in (1, 2)
     stats = NCLSolve(model; max_iter_NCL = max_iter_NCL, verbose = false)
     @test stats.status == :max_iter
     @test stats.solver_specific[:outer_iter] == max_iter_NCL
@@ -79,15 +79,15 @@ end
   model = hs16()
   ncl = NCLModel(model)
   params = NCLParameterSet(ncl)
-  @test NCL.value(params.η_init) == 10
-  @test NCL.value(params.ω_init) == 10
+  @test NCL.value(params.η_init) == 1.0e-2
+  @test NCL.value(params.ω_init) == 1.0e-2
   @test NCL.value(params.ρ_init) == 100
   @test NCL.value(params.ρ_max) == 1.0e+12
   @test NCL.value(params.τ_η) == NCL.value(params.τ_ω) == NCL.value(params.τ_ρ) == 10
 
-  params = NCLParameterSet(ncl; η_init = 1.0e-2, ω_init = 1.0e-2)
-  @test NCL.value(params.η_init) == 1.0e-2
-  @test NCL.value(params.ω_init) == 1.0e-2
+  params = NCLParameterSet(ncl; η_init = 10, ω_init = 10)
+  @test NCL.value(params.η_init) == 10
+  @test NCL.value(params.ω_init) == 10
 
   @test_throws AssertionError NCLParameterSet(ncl; η_init = 0)
   @test_throws AssertionError NCLParameterSet(ncl; ω_init = -1)
@@ -99,8 +99,8 @@ end
 
 @testset "NCLSolve uses the initial parameters it is given" begin
   model = hs16()
-  # Settings of Algorithm NCL in Ma, Judd, Orban and Saunders (2018).
-  stats = NCLSolve(model; η_init = 1.0e-2, ω_init = 1.0e-2, verbose = false)
+  # The defaults of NCL.jl before #104.
+  stats = NCLSolve(model; η_init = 10, ω_init = 10, verbose = false)
   @test stats.status == :first_order
 
   ncl = NCLModel(model)
