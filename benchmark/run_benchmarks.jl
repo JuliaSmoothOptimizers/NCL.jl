@@ -87,6 +87,28 @@ function scaled_violation(nlp, x)
   return isempty(v) ? 0.0 : maximum(v ./ max.(1, abs.(cx)))
 end
 
+# |multiplier| times the distance to the nearest finite bound, relative to max(1, |value|).
+function scaled_gap(mult, v, l, u)
+  gap = max(min(v - l, u - v), 0) / max(1, abs(v))
+  return isfinite(gap) ? abs(mult) * gap : zero(gap)
+end
+
+# Largest scaled_gap over the constraints and the bounds on x, the complementarity measure
+# NCL's convergence test uses since #123. Computed here so that earlier versions can be checked too.
+function complementarity(nlp, stats)
+  x = stats.solution
+  compl =
+    maximum(scaled_gap.(stats.multipliers, cons(nlp, x), get_lcon(nlp), get_ucon(nlp)); init = 0.0)
+  if !isempty(stats.multipliers_L)
+    compl = max(
+      compl,
+      maximum(scaled_gap.(stats.multipliers_L, x, get_lvar(nlp), Inf); init = 0.0),
+      maximum(scaled_gap.(stats.multipliers_U, x, -Inf, get_uvar(nlp)); init = 0.0),
+    )
+  end
+  return compl
+end
+
 function run_one(solve, name, constructor; max_time, ncl_kwargs = (;))
   nlp = constructor()
   row = (
@@ -100,6 +122,7 @@ function run_one(solve, name, constructor; max_time, ncl_kwargs = (;))
     primal_feas = NaN,
     scaled_primal_feas = NaN,
     dual_feas = NaN,
+    complementarity = NaN,
     outer_iter = 0,
     inner_iter = 0,
     time = NaN,
@@ -110,7 +133,7 @@ function run_one(solve, name, constructor; max_time, ncl_kwargs = (;))
   try
     stats = solve(nlp; max_time, ncl_kwargs...)
     r = stats.solver_specific[:residuals]
-    # Read the counters before scaled_violation evaluates the constraints once more.
+    # Read the counters before scaled_violation and complementarity evaluate the constraints.
     nevals =
       (neval_obj = neval_obj(nlp), neval_cons = neval_cons(nlp), neval_hess = neval_hess(nlp))
     row = merge(
@@ -123,6 +146,7 @@ function run_one(solve, name, constructor; max_time, ncl_kwargs = (;))
         primal_feas = stats.primal_feas,
         scaled_primal_feas = scaled_violation(nlp, stats.solution),
         dual_feas = stats.dual_feas,
+        complementarity = complementarity(nlp, stats),
         outer_iter = stats.solver_specific[:outer_iter],
         inner_iter = stats.iter,
         time = stats.elapsed_time,

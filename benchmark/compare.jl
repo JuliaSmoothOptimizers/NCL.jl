@@ -3,8 +3,8 @@
 #   julia --project=benchmark benchmark/compare.jl BASE.csv NEW.csv [--rtol 1e-4] [--feas-tol 1e-6]
 #
 # A row with status first_order whose constraint violation exceeds feas-tol (per constraint
-# relative to max(1, |cᵢ(x)|), or absolute in files without scaled_primal_feas)
-# is counted as a false_solve (#120).
+# relative to max(1, |cᵢ(x)|), or absolute in files without scaled_primal_feas), or whose
+# complementarity exceeds 1e-6, is counted as a false_solve (#120, #122).
 #
 # For each solver present in both runs, report:
 #   - how many problems each run solves (status first_order);
@@ -143,8 +143,9 @@ function main(args)
       println("$label has no primal_feas column: first_order is not checked for feasibility")
     else
       nfalse = mark_false_solves!(df; feas_tol)
-      nfalse > 0 &&
-        println("$label: $nfalse first_order with violation > $feas_tol counted as false_solve")
+      nfalse > 0 && println(
+        "$label: $nfalse first_order with violation > $feas_tol or complementarity > 1e-6 counted as false_solve",
+      )
     end
   end
   for solver in sort(intersect(unique(base.solver), unique(new.solver)))
