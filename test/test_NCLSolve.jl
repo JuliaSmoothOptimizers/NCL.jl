@@ -85,6 +85,17 @@ end
   @test abs(sum(abs2, stats.solution) - 1) ≤ 1.0e-6
 end
 
+@testset "Convergence requires complementarity" begin
+  # Projection of (1, 2) onto the unit disk. A subproblem solved to tolerance ω leaves
+  # x inside the disk with y · (1 - ‖x‖²) of order ω, although ‖r‖ and the dual residual are tiny.
+  model =
+    ADNLPModel(x -> (x[1] - 1)^2 + (x[2] - 2)^2, [0.0, 0.0], x -> [x[1]^2 + x[2]^2], [-Inf], [1.0])
+  stats = NCLSolve(model; verbose = false)
+  @test stats.status == :first_order
+  @test abs(stats.multipliers[1]) * (1 - sum(abs2, stats.solution)) ≤ 1.0e-6
+  @test isapprox(stats.solution, [1.0, 2.0] / sqrt(5); atol = 1.0e-6)
+end
+
 @testset "Feasibility is relative to the size of the constraints" begin
   # HS84: IPOPT relaxes the bound 277200 of the third constraint by 1e-8 relative, and the
   # solution violates it by 2.8e-3 in absolute terms.
