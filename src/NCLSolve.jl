@@ -42,6 +42,50 @@ elapsed_time(sub::AbstractNCLSubSolver) = sub.stats.elapsed_time
 
 failed(stats::AbstractExecutionStats) = stats.status ∉ (:first_order, :acceptable)
 
+# Constraint violation v = max(lcon − c(x), c(x) − ucon, 0) of the original problem at x.
+# The subsolver only satisfies c(x) + r = 0 to its own tolerance, so a small ‖r‖ does not
+# imply that x is feasible.
+# Return ‖v‖∞ and ‖v ./ max(1, |c(x)|)‖∞. The convergence test uses the latter: IPOPT relaxes
+# each bound by 1e-8 relative (bound_relax_factor), e.g. by 2.8e-3 on HS84, where a bound is 277200.
+function primal_residual(nlp::AbstractNLPModel, cx::AbstractVector)
+  v = max.(get_lcon(nlp) .- cx, cx .- get_ucon(nlp), 0)
+  return norm(v, Inf), norm(v ./ max.(1, abs.(cx)), Inf)
+end
+
+# |multiplier| times the distance to the nearest finite bound, relative to max(1, |value|) as
+# for the constraint violation; zero when there is no finite bound.
+function scaled_gap(mult, v, l, u)
+  gap = max(min(v - l, u - v), 0) / max(1, abs(v))
+  return isfinite(gap) ? abs(mult) * gap : zero(gap)
+end
+
+# Complementarity of the original problem at x, with the subproblem multipliers: the largest
+# scaled_gap over the constraints and the bounds on x. The subsolver solves each subproblem only
+# to tolerance ω, so a point can satisfy ‖r‖ ≤ feas_tol and the dual residual test while
+# y · slack is still of order ω.
+function complementarity(
+  nlp::AbstractNLPModel,
+  x::AbstractVector,
+  cx::AbstractVector,
+  sub_stats::AbstractExecutionStats,
+)
+  compl = maximum(scaled_gap.(sub_stats.multipliers, cx, get_lcon(nlp), get_ucon(nlp)); init = 0.0)
+  if has_bounds(nlp)
+    nx = length(x)
+    zL = view(sub_stats.multipliers_L, 1:nx)
+    zU = view(sub_stats.multipliers_U, 1:nx)
+    lvar = get_lvar(nlp)
+    uvar = get_uvar(nlp)
+    # The distance to the lower bound only, then to the upper bound only.
+    compl = max(
+      compl,
+      maximum(scaled_gap.(zL, x, lvar, oftype.(lvar, Inf)); init = 0.0),
+      maximum(scaled_gap.(zU, x, oftype.(uvar, -Inf), uvar); init = 0.0),
+    )
+  end
+  return compl
+end
+
 # Dual residual ‖∇f + Jᵀy − zL + zU‖ of the original problem at the subproblem solution,
 # with the subproblem multipliers. Unlike sub_stats.dual_feas, it is not scaled by the subsolver.
 function dual_residual(ncl::NCLModel, sub_stats::AbstractExecutionStats)
@@ -65,7 +109,7 @@ It could also be passed directly to one of the NCL subproblem solvers that are c
 
 The solver stops under the following circumstances:
 
-1. The subproblem solver succeeds, the norm of the residual variables falls below `feas_tol` and the dual feasibility residual of the original problem, with the subproblem multipliers, falls below `opt_tol`;
+1. The subproblem solver succeeds, the norm of the residual variables and the constraint violation of the original problem, relative to max(1, |cᵢ(x)|) for each constraint i, fall below `feas_tol`, and the dual feasibility residual and the complementarity of the original problem, with the subproblem multipliers, fall below `opt_tol`;
 2. the maximum number of outer iterations `max_iter_NCL` is attained;
 3. the problem is found to be (locally) infeasible.
 
@@ -130,6 +174,7 @@ function NCLSolve(
   SolverCore.reset!(sub_stats)
   set_multipliers!(sub_stats, y, z, z)
   dual_feas = sub_stats.dual_feas
+  primal_feas, scaled_primal_feas = primal_residual(nlp, cons(nlp, x))
 
   if verbose
     @info @sprintf(
@@ -169,7 +214,10 @@ function NCLSolve(
     x = xr[1:nx]
     r = xr[(nx + 1):(nx + nr)]
     rNorm = norm(r, Inf)
+    cx = cons(nlp, x)
+    primal_feas, scaled_primal_feas = primal_residual(nlp, cx)
     dual_feas = dual_residual(ncl, sub_stats)
+    compl = complementarity(nlp, x, cx, sub_stats)
     inner = sub_stats.iter
     Δt = elapsed_time(subsolver)
     t += Δt
@@ -233,7 +281,12 @@ function NCLSolve(
       end
     end
 
-    converged = !sub_failed && rNorm ≤ feas_tol && dual_feas ≤ opt_tol
+    converged =
+      !sub_failed &&
+      rNorm ≤ feas_tol &&
+      scaled_primal_feas ≤ feas_tol &&
+      dual_feas ≤ opt_tol &&
+      compl ≤ opt_tol
     tired = k ≥ max_iter_NCL
   end
 
@@ -246,9 +299,6 @@ function NCLSolve(
   else
     status = sub_stats.status
   end
-  # Constraint violation of the original problem at x.
-  cx = cons(nlp, x)
-  primal_feas = norm(max.(get_lcon(nlp) .- cx, cx .- get_ucon(nlp), 0), Inf)
   if has_bounds(nlp)
     zL = sub_stats.multipliers_L[1:nx]
     zU = sub_stats.multipliers_U[1:nx]
