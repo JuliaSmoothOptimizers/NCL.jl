@@ -92,7 +92,7 @@ end
     ADNLPModel(x -> (x[1] - 1)^2 + (x[2] - 2)^2, [0.0, 0.0], x -> [x[1]^2 + x[2]^2], [-Inf], [1.0])
   stats = NCLSolve(model; verbose = false)
   @test stats.status == :first_order
-  @test abs(stats.multipliers[1]) * (1 - sum(abs2, stats.solution)) ≤ 1.0e-6
+  @test abs(stats.multipliers[1]) * (1 - cons(model, stats.solution)[1]) ≤ 1.0e-6
   @test isapprox(stats.solution, [1.0, 2.0] / sqrt(5); atol = 1.0e-6)
 end
 
