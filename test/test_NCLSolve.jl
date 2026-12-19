@@ -82,7 +82,7 @@ end
   stats = NCLSolve(model; verbose = false)
   @test stats.status == :first_order
   @test stats.primal_feas ≤ 1.0e-6
-  @test abs(sum(abs2, stats.solution) - 1) ≤ 1.0e-6
+  @test abs(cons(model, stats.solution)[1] - 1) ≤ 1.0e-6
 end
 
 @testset "Convergence requires complementarity" begin
