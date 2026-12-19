@@ -99,7 +99,8 @@ end
 
 """
     NCLSolve(ncl::NCLModel; kwargs...)
-    NCLSolve(nlp::AbstractNLPModel; kwargs...)
+    NCLSolve(ncl::NCLModel, params::NCLParameterSet; kwargs...)
+    NCLSolve(nlp::AbstractNLPModel, args...; kwargs...)
 
 Solve problem `ncl` using Algorithm NCL.
 If `nlp` is not already an `NCLModel`, it will be converted to one, and the default subproblem solver will be used.
@@ -125,9 +126,11 @@ The solver stops under the following circumstances:
 - `τ_η = $(NCL_τ_η)`: decrease factor of η on successful iterations, see [`NCLParameterSet`](@ref);
 - `τ_ω = $(NCL_τ_ω)`: decrease factor of ω on successful iterations, see [`NCLParameterSet`](@ref);
 - `τ_ρ = $(NCL_τ_ρ)`: increase factor of ρ on unsuccessful iterations, see [`NCLParameterSet`](@ref);
-- `params::NCLParameterSet = NCLParameterSet(ncl; η_init, ω_init, ρ_init, ρ_max, τ_η, τ_ω, τ_ρ)`: all of the above at once; when given, the seven keywords above are ignored;
 - `subsolver::AbstractNCLSubSolver = IpoptNCLSubSolver(ncl)`: subproblem solver;
 - `verbose::Bool = true`: whether to display progress information at each iteration.
+
+The seven parameter keywords above are used to build an [`NCLParameterSet`](@ref).
+To reuse a parameter set, pass it as second argument instead: `NCLSolve(ncl, params; kwargs...)`; the seven keywords are then not accepted.
 
 Additional keyword arguments will be passed directly to the subproblem solver.
 """
@@ -140,9 +143,6 @@ end
 
 function NCLSolve(
   ncl::NCLModel;
-  opt_tol::Float64 = 1.0e-6,
-  feas_tol::Float64 = 1.0e-6,
-  max_iter_NCL::Int = 20,
   η_init::Real = get(NCL_η_init, ncl),
   ω_init::Real = get(NCL_ω_init, ncl),
   ρ_init::Real = get(NCL_ρ_init, ncl),
@@ -150,7 +150,18 @@ function NCLSolve(
   τ_η::Real = get(NCL_τ_η, ncl),
   τ_ω::Real = get(NCL_τ_ω, ncl),
   τ_ρ::Real = get(NCL_τ_ρ, ncl),
-  params::NCLParameterSet = NCLParameterSet(ncl; η_init, ω_init, ρ_init, ρ_max, τ_η, τ_ω, τ_ρ),
+  kwargs...,
+)
+  params = NCLParameterSet(ncl; η_init, ω_init, ρ_init, ρ_max, τ_η, τ_ω, τ_ρ)
+  return NCLSolve(ncl, params; kwargs...)
+end
+
+function NCLSolve(
+  ncl::NCLModel,
+  params::NCLParameterSet;
+  opt_tol::Float64 = 1.0e-6,
+  feas_tol::Float64 = 1.0e-6,
+  max_iter_NCL::Int = 20,
   subsolver::AbstractNCLSubSolver = IpoptNCLSubSolver(ncl),
   verbose::Bool = true,
   kwargs...,  # will be passed directly to inner solver
