@@ -170,6 +170,7 @@ function NCLSolve(
     r = xr[(nx + 1):(nx + nr)]
     rNorm = norm(r, Inf)
     dual_feas = dual_residual(ncl, sub_stats)
+    primal_feas = sub_stats.primal_feas
     inner = sub_stats.iter
     Δt = elapsed_time(subsolver)
     t += Δt
@@ -233,7 +234,8 @@ function NCLSolve(
       end
     end
 
-    converged = !sub_failed && rNorm ≤ feas_tol && dual_feas ≤ opt_tol
+    converged =
+      !sub_failed && primal_feas + rNorm ≤ feas_tol && rNorm ≤ feas_tol && dual_feas ≤ opt_tol
     tired = k ≥ max_iter_NCL
   end
 
